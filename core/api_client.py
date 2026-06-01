@@ -20,10 +20,11 @@ class OpenAIClient:
         # Modelo recomendado compatible con Structured Outputs
         self.model = "gpt-4o-2024-08-06"
 
-    def generate_linkedin_post(self, prompt: str) -> LinkedinPost:
+    def generate_linkedin_post(self, prompt: str):
         """
         Genera una publicación de LinkedIn a partir de un prompt o idea del usuario.
         Utiliza client.responses.parse() con text_format.
+        Retorna la respuesta completa del cliente API para su posterior procesamiento.
         """
         system_instruction = (
             "Eres un copywriter profesional de LinkedIn altamente creativo y experto en marketing digital.\n"
@@ -46,15 +47,9 @@ class OpenAIClient:
                 ],
                 text_format=LinkedinPost
             )
-            
-            # Obtener el objeto validado por Pydantic
-            post = response.output_parsed
-            
-            if post is None:
-                raise ValueError("El modelo no generó una respuesta estructurada válida.")
-                
-            return post
+            return response
 
         except Exception as e:
             # Propagar el error para que sea capturado en la capa superior
             raise e
+

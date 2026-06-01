@@ -43,8 +43,8 @@ class LinkedInChatbot:
             # Llamar al cliente de API para generar el post estructurado
             response = self.api_client.generate_linkedin_post(idea)
             
-            # Verificar si existe un rechazo explícito en la respuesta
-            # En la API de respuestas de OpenAI, se puede verificar si hay un rechazo (refusal)
+            # Verificar si existe un rechazo explícito en la respuesta (refusal)
+            # Ahora accedemos al atributo del objeto de respuesta completo devuelto por el API client
             refusal = getattr(response, "refusal", None)
             if refusal:
                 return {
@@ -53,14 +53,12 @@ class LinkedInChatbot:
                     "message": f"El modelo rechazó la solicitud por motivos de seguridad o políticas de contenido: {refusal}"
                 }
             
-            # En base a la respuesta, puede retornar directamente el objeto Pydantic
-            # de la propiedad output_parsed del cliente.
-            # En nuestro api_client, devolvemos directamente el objeto LinkedinPost ya parseado
-            post = response
+            # Obtener el objeto validado por Pydantic desde el objeto de respuesta de la API
+            post = getattr(response, "output_parsed", None)
             
-            # Realizar una validación adicional opcional
-            if not isinstance(post, LinkedinPost):
-                raise ValidationError("La respuesta de la API no coincide con el tipo esperado de LinkedinPost.")
+            # Realizar validación estándar utilizando excepciones nativas
+            if not post or not isinstance(post, LinkedinPost):
+                raise ValueError("La respuesta de la API no contiene una estructura válida de post de LinkedIn.")
 
             return {
                 "success": True,
@@ -68,24 +66,32 @@ class LinkedInChatbot:
                 "message": "Publicación generada con éxito."
             }
 
-        except ValidationError as val_err:
-            # Capturar errores de validación de Pydantic
+        except openai.LengthFinishReasonError as len_err:
+            # Capturar error específico del nuevo SDK cuando la respuesta se corta debido al límite de tokens
+            return {
+                "success": False,
+                "error_type": "LIMIT_EXCEEDED_ERROR",
+                "message": f"La respuesta del modelo fue interrumpida porque excedió el límite de tokens.\nDetalles: {str(len_err)}"
+            }
+
+        except openai.APIResponseValidationError as sdk_val_err:
+            # Capturar error específico del nuevo SDK cuando la validación Structured Outputs falla en el cliente
+            return {
+                "success": False,
+                "error_type": "RESPONSE_VALIDATION_ERROR",
+                "message": f"La validación del esquema Structured Outputs falló en el SDK de OpenAI.\nDetalles: {str(sdk_val_err)}"
+            }
+
+        except ValidationError as pydantic_err:
+            # Capturar errores de validación locales generales de Pydantic
             return {
                 "success": False,
                 "error_type": "VALIDATION_ERROR",
-                "message": f"Error de validación en la estructura generada por el modelo:\n{str(val_err)}"
-            }
-            
-        except openai.APIConnectionError as conn_err:
-            # Capturar errores de conexión a la API
-            return {
-                "success": False,
-                "error_type": "CONNECTION_ERROR",
-                "message": f"Error de red: No se pudo conectar con los servidores de OpenAI. Verifique su conexión de internet.\nDetalles: {str(conn_err)}"
+                "message": f"Error de validación local de Pydantic en los campos del post:\n{str(pydantic_err)}"
             }
             
         except openai.AuthenticationError as auth_err:
-            # Capturar errores de autenticación
+            # Capturar errores de autenticación (API Key inválida o expirada)
             return {
                 "success": False,
                 "error_type": "AUTHENTICATION_ERROR",
@@ -101,19 +107,43 @@ class LinkedInChatbot:
             }
 
         except openai.BadRequestError as bad_req:
-            # Capturar solicitudes mal formadas (por ejemplo, filtros de contenido o modelo inexistente)
+            # Capturar solicitudes mal formadas (filtros de contenido o modelo incorrecto)
             return {
                 "success": False,
                 "error_type": "BAD_REQUEST",
                 "message": f"Solicitud incorrecta a la API (Filtros de contenido u otro error).\nDetalles: {str(bad_req)}"
             }
 
+        except openai.APIConnectionError as conn_err:
+            # Capturar errores de conexión de red
+            return {
+                "success": False,
+                "error_type": "CONNECTION_ERROR",
+                "message": f"Error de red: No se pudo conectar con los servidores de OpenAI. Verifique su conexión de internet.\nDetalles: {str(conn_err)}"
+            }
+
+        except openai.APIStatusError as status_err:
+            # Capturar errores de estado HTTP de respuesta en el nuevo SDK (HTTP 4xx o 5xx)
+            return {
+                "success": False,
+                "error_type": "API_STATUS_ERROR",
+                "message": f"Error de estado de respuesta HTTP devuelto por la API de OpenAI.\nDetalles: {str(status_err)}"
+            }
+
         except openai.APIError as api_err:
-            # Capturar otros errores generales de la API de OpenAI
+            # Capturar otros errores de la API de OpenAI
             return {
                 "success": False,
                 "error_type": "API_ERROR",
                 "message": f"Error general de la API de OpenAI:\n{str(api_err)}"
+            }
+
+        except ValueError as val_err:
+            # Capturar errores de valor locales
+            return {
+                "success": False,
+                "error_type": "VALUE_ERROR",
+                "message": str(val_err)
             }
 
         except Exception as e:
