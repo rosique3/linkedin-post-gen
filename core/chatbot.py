@@ -2,6 +2,17 @@ import os
 from dotenv import load_dotenv
 from pydantic import ValidationError
 import openai
+from openai import (
+    OpenAIError,
+    APIError,
+    APIStatusError,
+    APIResponseValidationError,
+    LengthFinishReasonError,
+    APIConnectionError,
+    AuthenticationError,
+    RateLimitError,
+    BadRequestError,
+)
 
 from core.api_client import OpenAIClient
 from models.linkedin_post import LinkedinPost
@@ -66,7 +77,7 @@ class LinkedInChatbot:
                 "message": "Publicación generada con éxito."
             }
 
-        except openai.LengthFinishReasonError as len_err:
+        except LengthFinishReasonError as len_err:
             # Capturar error específico del nuevo SDK cuando la respuesta se corta debido al límite de tokens
             return {
                 "success": False,
@@ -74,7 +85,7 @@ class LinkedInChatbot:
                 "message": f"La respuesta del modelo fue interrumpida porque excedió el límite de tokens.\nDetalles: {str(len_err)}"
             }
 
-        except openai.APIResponseValidationError as sdk_val_err:
+        except APIResponseValidationError as sdk_val_err:
             # Capturar error específico del nuevo SDK cuando la validación Structured Outputs falla en el cliente
             return {
                 "success": False,
@@ -90,7 +101,7 @@ class LinkedInChatbot:
                 "message": f"Error de validación local de Pydantic en los campos del post:\n{str(pydantic_err)}"
             }
             
-        except openai.AuthenticationError as auth_err:
+        except AuthenticationError as auth_err:
             # Capturar errores de autenticación (API Key inválida o expirada)
             return {
                 "success": False,
@@ -98,7 +109,7 @@ class LinkedInChatbot:
                 "message": f"Error de autenticación: La clave de la API de OpenAI es incorrecta o no tiene permisos.\nDetalles: {str(auth_err)}"
             }
 
-        except openai.RateLimitError as rate_err:
+        except RateLimitError as rate_err:
             # Capturar errores de límites de tokens o de cuota de API
             return {
                 "success": False,
@@ -106,7 +117,7 @@ class LinkedInChatbot:
                 "message": f"Error de límites: Has excedido tu cuota o el límite de tasa de la API de OpenAI.\nDetalles: {str(rate_err)}"
             }
 
-        except openai.BadRequestError as bad_req:
+        except BadRequestError as bad_req:
             # Capturar solicitudes mal formadas (filtros de contenido o modelo incorrecto)
             return {
                 "success": False,
@@ -114,7 +125,7 @@ class LinkedInChatbot:
                 "message": f"Solicitud incorrecta a la API (Filtros de contenido u otro error).\nDetalles: {str(bad_req)}"
             }
 
-        except openai.APIConnectionError as conn_err:
+        except APIConnectionError as conn_err:
             # Capturar errores de conexión de red
             return {
                 "success": False,
@@ -122,7 +133,7 @@ class LinkedInChatbot:
                 "message": f"Error de red: No se pudo conectar con los servidores de OpenAI. Verifique su conexión de internet.\nDetalles: {str(conn_err)}"
             }
 
-        except openai.APIStatusError as status_err:
+        except APIStatusError as status_err:
             # Capturar errores de estado HTTP de respuesta en el nuevo SDK (HTTP 4xx o 5xx)
             return {
                 "success": False,
@@ -130,12 +141,20 @@ class LinkedInChatbot:
                 "message": f"Error de estado de respuesta HTTP devuelto por la API de OpenAI.\nDetalles: {str(status_err)}"
             }
 
-        except openai.APIError as api_err:
+        except APIError as api_err:
             # Capturar otros errores de la API de OpenAI
             return {
                 "success": False,
                 "error_type": "API_ERROR",
                 "message": f"Error general de la API de OpenAI:\n{str(api_err)}"
+            }
+
+        except OpenAIError as sdk_err:
+            # Capturar cualquier otro error que herede de la clase base de excepciones del nuevo SDK de OpenAI
+            return {
+                "success": False,
+                "error_type": "OPENAI_SDK_ERROR",
+                "message": f"Error en el SDK de OpenAI:\n{str(sdk_err)}"
             }
 
         except ValueError as val_err:
